@@ -1,0 +1,124 @@
+golf-club-atlas/
+├─ index.html
+├─ script.js
+├─ style.css
+└─ README.md
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Golf Club Atlas</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="style.css">
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.0.1/mapbox-gl.css" rel="stylesheet">
+</head>
+<body>
+  <header>
+    <h1>Golf Club Atlas</h1>
+    <input id="search" placeholder="Search any golf club…" autocomplete="off">
+  </header>
+  <div id="map"></div>
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.0.1/mapbox-gl.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>:root{
+  --accent:#00ff95;
+  --bg:#111;
+  --surface:#1a1a1a;
+  --text:#eee;
+  --muted:#777;
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+}
+* {box-sizing:border-box;margin:0;padding:0}
+body,html {height:100%;background:var(--bg);color:var(--text)}
+header {
+  position:absolute;top:0;left:0;right:0;
+  padding:1rem 1.5rem;
+  background:rgba(0,0,0,.45);
+  backdrop-filter:blur(8px);
+  z-index:10;
+  display:flex;align-items:center;gap:1rem;
+}
+h1 {font-size:1.2rem;font-weight:500;letter-spacing:.5px}
+#search {
+  flex:1;max-width:360px;
+  padding:.6rem 1rem;border:none;border-radius:4px;
+  background:var(--surface);color:var(--text);
+  font-size:1rem;
+}
+#search::placeholder {color:var(--muted)}
+#map {height:100%;width:100%}
+.marker {
+  width:10px;height:10px;
+  background:var(--accent);
+  border-radius:50%;
+  cursor:pointer;
+  box-shadow:0 0 0 2px #000,0 0 0 3px var(--accent);
+}
+.mapboxgl-popup-content {
+  background:var(--surface);
+  padding:.75rem 1rem;
+  border-radius:4px;
+  color:var(--text);
+  font-size:.9rem;
+}/* ===== CONFIG ===== */
+const MAPBOX_TOKEN = 'pk.eyJ1IjoieW91ci11c2VybmFtZSIsImEiOiJjbxxx...'; // <= your token
+const DATA_URL = 'https://overpass-api.de/api/interpreter';
+
+mapboxgl.accessToken = MAPBOX_TOKEN;
+const map = new mapboxgl.Map({
+  container: 'map',
+  style: 'mapbox://styles/mapbox/dark-v11',
+  center: [0, 20],
+  zoom: 2
+});
+
+const search = document.getElementById('search');
+let clubs = [];
+
+/* FETCH GOLF CLUBS */
+async function loadClubs() {
+  const query = encodeURIComponent(`
+[out:json][timeout:60];
+(
+  way["leisure"="golf_course"];
+  relation["leisure"="golf_course"];
+  way["golf"="driving_range"];
+  relation["golf"="driving_range"];
+);
+out center;
+`);
+  const res = await fetch(DATA_URL + '?data=' + query);
+  const json = await res.json();
+  clubs = json.elements.map(el => {
+    const [lon, lat] = el.center || (el.type === 'way' ? [el.nodes[0].lon, el.nodes[0].lat] : [0, 0]);
+    return { id: el.id, name: el.tags.name || 'Unnamed Golf Club', lat, lon };
+  });
+  renderMarkers(clubs);
+}
+
+/* RENDER */
+function renderMarkers(list) {
+  const existing = document.querySelectorAll('.marker');
+  existing.forEach(m => m.remove());
+  list.forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'marker';
+    new mapboxgl.Popup({ offset: 8 })
+      .setHTML(`<strong>${c.name}</strong>`)
+      .setLngLat([c.lon, c.lat])
+      .addTo(map);
+    new mapboxgl.Marker(el).setLngLat([c.lon, c.lat]).addTo(map);
+  });
+}
+
+/* LIVE SEARCH */
+search.addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  const filtered = q ? clubs.filter(c => c.name.toLowerCase().includes(q)) : clubs;
+  renderMarkers(filtered);
+  if (filtered.length) map.flyTo({ center: [filtered[0].lon, filtered[0].lat], zoom: 8 });
+});
+
+/* INIT */
+loadClubs();
